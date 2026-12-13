@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>포물선 운동 시뮬레이션</title>
+<style>
+  :root{
+    --bg:#f4f6fa; --panel:#ffffff; --line:#d9dee8; --text:#1f2633; --sub:#5b6577;
+    --accent:#2f6fde; --accent2:#e0503a; --green:#1f9d6a; --orange:#e08a1e; --purple:#7a4fd6;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:"Pretendard","Malgun Gothic","Apple SD Gothic Neo",sans-serif;background:var(--bg);color:var(--text)}
+  /* ===== 첫 화면: 뷰포트를 꽉 채움 ===== */
+  #app{height:100vh;display:grid;grid-template-rows:auto 1fr 210px;grid-template-columns:1fr 330px;
+       grid-template-areas:"header header" "canvas props" "result result";gap:10px;padding:10px}
+  header{grid-area:header;display:flex;align-items:center;gap:18px;justify-content:flex-start}
+  header h1{font-size:20px;font-weight:800;white-space:nowrap}
+  .tabs{display:flex;gap:6px}
+  .tab{border:1px solid var(--line);background:var(--panel);padding:8px 14px;border-radius:8px;cursor:pointer;font-size:14px;font-weight:600;color:var(--sub)}
+  .tab.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .box{background:var(--panel);border:1px solid var(--line);border-radius:10px}
+  #canvasWrap{grid-area:canvas;position:relative;overflow:hidden;display:flex;flex-direction:column}
+  #sim{width:100%;flex:1;min-height:0;display:block}
+  #timeline{display:flex;align-items:center;gap:10px;padding:6px 14px;border-top:1px solid var(--line);background:#f7f8fb;font-size:12.5px;color:var(--sub)}
+  #timeline .lbl{font-weight:700;white-space:nowrap}
+  #tl{flex:1;accent-color:var(--accent2);height:14px}
+  #tl:disabled{opacity:.4}
+  #tlTime{width:170px;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  tr.cur td{background:#e4edff !important;outline:1px solid #9dbcf5}
+  #props{grid-area:props;padding:16px;overflow-y:auto;display:flex;flex-direction:column;gap:14px}
+  #props h2{font-size:16px}
+  .ctrl label{display:flex;justify-content:space-between;font-size:14px;font-weight:600;margin-bottom:6px}
+  .ctrl .row{display:flex;gap:8px;align-items:center}
+  .ctrl input[type=range]{flex:1;accent-color:var(--accent)}
+  .ctrl input[type=number]{width:78px;padding:5px 6px;border:1px solid var(--line);border-radius:6px;font-size:14px;text-align:right}
+  .ctrl .unit{font-size:13px;color:var(--sub);width:30px}
+  #controls{position:relative;display:flex;flex-direction:column;gap:14px;border-radius:8px}
+  #lockMsg{display:none}
+  #controls.locked::after{content:"";position:absolute;inset:-6px;background:rgba(200,204,212,.55);
+     border-radius:8px;cursor:not-allowed;z-index:2}
+  #controls.locked #lockMsg{display:block;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+     z-index:3;background:rgba(255,255,255,.92);padding:6px 10px;border-radius:6px;font-size:12.5px;
+     font-weight:700;color:#5b6577;white-space:nowrap;pointer-events:none}
+  .btns{display:flex;flex-direction:column;gap:8px;margin-top:auto}
+  button.main{padding:11px;border-radius:8px;border:none;font-size:15px;font-weight:700;cursor:pointer}
+  #throwBtn{background:var(--accent);color:#fff}
+  #resetBtn{background:#e8ebf1;color:var(--text)}
+  #detailBtn{background:#fff;border:2px solid var(--accent);color:var(--accent)}
+  #detailBtn.on{background:var(--accent2);border-color:var(--accent2);color:#fff}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  .note{font-size:12px;color:var(--sub);line-height:1.5}
+  /* ===== 기본 결과창 ===== */
+  #result{grid-area:result;display:grid;grid-template-columns:330px 1fr;gap:10px;min-height:0}
+  #live{padding:14px;display:flex;flex-direction:column;gap:8px;font-size:14px}
+  #live .big{font-size:26px;font-weight:800;color:var(--accent)}
+  .formula{background:#f1f4fa;border-radius:6px;padding:6px 9px;font-size:13.5px}
+  .formula b{color:var(--text)}
+  .tableWrap{overflow-y:auto;min-height:0}
+  table{width:100%;border-collapse:collapse;font-size:13.5px}
+  th,td{padding:6px 10px;text-align:center;border-bottom:1px solid #eceff4}
+  th{position:sticky;top:0;background:#eef2f9;font-weight:700;z-index:1}
+  td{font-variant-numeric:tabular-nums}
+  tr.landed td{background:#fff3ef;font-weight:700}
+  /* ===== 정확한 수치 표 (스크롤 영역) ===== */
+  #detail{display:none;padding:10px 10px 40px}
+  #detail.show{display:block}
+  #detail h2{font-size:19px;margin:6px 0 12px}
+  #detail h3{font-size:16px;margin:18px 0 10px}
+  .cards{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+  .card{padding:12px 14px}
+  .card .t{font-size:13px;color:var(--sub);font-weight:600}
+  .card .f{font-size:13px;margin:4px 0}
+  .card .v{font-size:22px;font-weight:800;color:var(--accent2)}
+  #detailTableWrap{max-height:420px;overflow-y:auto}
+  #energyWrap{height:360px;padding:8px}
+  #energy{width:100%;height:100%;display:block}
+  sub{font-size:.75em}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>포물선 운동 시뮬레이션</h1>
+    <div class="tabs">
+      <button class="tab active" data-mode="horizontal">물체를 수평 방향으로 던졌을 때</button>
+      <button class="tab" data-mode="oblique">물체를 비스듬히 위로 던졌을 때</button>
+    </div>
+  </header>
+
+  <div id="canvasWrap" class="box">
+    <canvas id="sim"></canvas>
+    <div id="timeline">
+      <span class="lbl">타임라인</span>
+      <input type="range" id="tl" min="0" max="1" step="0.01" value="0" disabled>
+      <span id="tlTime">던진 후 사용 가능</span>
+    </div>
+  </div>
+
+  <aside id="props" class="box">
+    <h2>속성</h2>
+    <div id="controls">
+    <div class="ctrl">
+      <label>공의 질량 (m)</label>
+      <div class="row"><input type="range" id="mR" min="0.1" max="10" step="0.1" value="1">
+        <input type="number" id="mN" min="0.1" max="10" step="0.1" value="1"><span class="unit">kg</span></div>
+    </div>
+    <div class="ctrl">
+      <label><span>던진 속력 (v<sub>0</sub>)</span></label>
+      <div class="row"><input type="range" id="vR" min="1" max="50" step="0.1" value="10">
+        <input type="number" id="vN" min="1" max="50" step="0.1" value="10"><span class="unit">m/s</span></div>
+    </div>
+    <div class="ctrl" id="angleCtrl" style="display:none">
+      <label>던진 각도 (θ)</label>
+      <div class="row"><input type="range" id="aR" min="1" max="90" step="1" value="45">
+        <input type="number" id="aN" min="1" max="90" step="1" value="45"><span class="unit">°</span></div>
+    </div>
+    <div class="ctrl" id="heightCtrl">
+      <label>떨어뜨릴 높이 (h)</label>
+      <div class="row"><input type="range" id="hR" min="1" max="100" step="0.5" value="20">
+        <input type="number" id="hN" min="1" max="100" step="0.5" value="20"><span class="unit">m</span></div>
+    </div>
+    <div id="lockMsg">공이 날아가는 동안에는 조작할 수 없습니다</div>
+    </div>
+    <p class="note">공기 저항·마찰 없음, g = 9.8 m/s², 위쪽 방향 = (+)<br>중력 위치 에너지의 기준: 바닥(지면)</p>
+    <div class="btns">
+      <button class="main" id="throwBtn">공 던지기</button>
+      <button class="main" id="resetBtn">초기화</button>
+      <button class="main" id="detailBtn">정확한 수치 표시</button>
+    </div>
+  </aside>
+
+  <section id="result">
+    <div id="live" class="box">
+      <div>경과 시간 <span class="big" id="tNow">0.00</span> s</div>
+      <div class="formula" id="f0x"></div>
+      <div class="formula" id="f0y"></div>
+      <div class="note" id="statusTxt">공 던지기 버튼을 눌러 주세요.</div>
+    </div>
+    <div class="box tableWrap" id="basicWrap">
+      <table>
+        <thead><tr id="basicHead"></tr></thead>
+        <tbody id="basicBody"></tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<!-- 정확한 수치 표 -->
+<section id="detail">
+  <h2 id="detailTitle">정확한 수치</h2>
+  <div class="cards" id="cards"></div>
+  <h3>경과 시간별 속도·변위</h3>
+  <div class="box" id="detailTableWrap">
+    <table>
+      <thead><tr id="detailHead"></tr></thead>
+      <tbody id="detailBody"></tbody>
+    </table>
+  </div>
+  <h3>역학적 에너지 그래프 (시간에 따른 운동 에너지·중력 위치 에너지·역학적 에너지)</h3>
+  <div class="box" id="energyWrap"><canvas id="energy"></canvas></div>
+</section>
+
+<script>
+const g = 9.8;
+const S = { mode:'horizontal', m:1, v0:10, theta:45, h:20,
+            t:0, running:false, landed:false, startTime:0, rows:[], sampleIdx:0 };
+
+const $ = id => document.getElementById(id);
+const rad = d => d*Math.PI/180;
+const fx = (v,n=2) => { const s=v.toFixed(n); return (s.startsWith('-') && Number(s)===0) ? (0).toFixed(n) : s; };
+
+/* ---------- 물리 ---------- */
+function v0x(){ return S.mode==='horizontal' ? S.v0 : S.v0*Math.cos(rad(S.theta)); }
+function v0y(){ return S.mode==='horizontal' ? 0 : S.v0*Math.sin(rad(S.theta)); }
+function landTime(){
+  return S.mode==='horizontal' ? Math.sqrt(2*S.h/g) : Math.max(0, 2*v0y()/g);
+}
+function at(t){
+  const vx = v0x(), vy = v0y() - g*t;           // 수평: v0x, 연직: v0y - g t
+  const x = v0x()*t, y = v0y()*t - 0.5*g*t*t;    // 변위 (던진 지점 기준)
+  const height = S.mode==='horizontal' ? S.h + y : y; // 바닥 기준 높이
+  const KE = 0.5*S.m*(vx*vx+vy*vy), PE = S.m*g*height;
+  return {t,vx,vy,x,y,height,KE,PE,ME:KE+PE};
+}
+function sampleDt(){ const T=landTime(); return T<=3?0.1 : T<=8?0.2 : 0.5; }
+
+/* ---------- 입력 ---------- */
+function bind(r,n,key,min,max){
+  const set = v => { v=Math.min(max,Math.max(min,Number(v))); if(isNaN(v)) return;
+    S[key]=v; $(r).value=v; $(n).value=v; reset(); };
+  $(r).addEventListener('input',e=>set(e.target.value));
+  $(n).addEventListener('change',e=>set(e.target.value));
+}
+bind('mR','mN','m',0.1,10); bind('vR','vN','v0',1,50);
+bind('aR','aN','theta',1,90); bind('hR','hN','h',1,100);
+
+document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{
+  document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
+  b.classList.add('active'); S.mode=b.dataset.mode;
+  $('angleCtrl').style.display = S.mode==='oblique'?'':'none';
+  $('heightCtrl').style.display = S.mode==='horizontal'?'':'none';
+  reset();
+}));
+
+$('throwBtn').onclick = ()=>{
+  reset();
+  if(landTime()<=0){ $('statusTxt').textContent='연직 방향 처음 속도가 0이라 공이 바로 바닥에 닿아 있습니다. 각도를 키워 주세요.'; return; }
+  S.running=true; S.startTime=performance.now(); S.sampleIdx=0;
+  $('throwBtn').disabled=true; setLock(true); $('statusTxt').textContent='공이 날아가는 중…';
+};
+// 초기화: 슬라이더를 각 범위의 중간 위치로 되돌림
+function applyDefaults(){
+  const mid = {m:['mR','mN',5], v0:['vR','vN',25], theta:['aR','aN',45], h:['hR','hN',50]};
+  for(const k in mid){ const [r,n,v]=mid[k]; S[k]=v; $(r).value=v; $(n).value=v; }
+}
+$('resetBtn').onclick = ()=>{ applyDefaults(); reset(); };
+$('detailBtn').onclick = ()=>{
+  const d=$('detail'), on=!d.classList.contains('show');
+  d.classList.toggle('show',on); $('detailBtn').classList.toggle('on',on);
+  $('detailBtn').textContent = on ? '정확한 수치 숨기기' : '정확한 수치 표시';
+  if(on){ renderDetail(); }   // 자동 스크롤 없음: 사용자가 직접 내려서 확인
+  else window.scrollTo({top:0,behavior:'smooth'});
+};
+
+function setLock(on){
+  $('controls').classList.toggle('locked',on);
+  $('controls').querySelectorAll('input').forEach(i=>i.disabled=on);
+}
+function reset(){
+  S.running=false; S.landed=false; S.t=0; S.rows=[]; S.sampleIdx=0;
+  $('throwBtn').disabled=false; setLock(false);
+  $('tl').disabled=true; $('tl').value=0; $('tlTime').textContent='던진 후 사용 가능';
+  $('statusTxt').textContent='공 던지기 버튼을 눌러 주세요.';
+  computeView(); renderHeads(); renderLive(); renderBasic(); renderDetail();
+}
+
+/* ---------- 결과 표시 ---------- */
+function renderHeads(){
+  const H = S.mode==='horizontal';
+  $('basicHead').innerHTML = `<th>경과 시간 t (s)</th>
+    <th>수평 방향 처음 속도 ${H?'v<sub>0</sub>':'v<sub>0</sub>cosθ'} (m/s)</th>
+    <th>연직 방향 처음 속도 ${H?'0':'v<sub>0</sub>sinθ'} (m/s)</th>`;
+  $('detailHead').innerHTML = `<th>t (s)</th>
+    <th>수평 방향 속도<br>${H?'v<sub>0</sub>':'v<sub>0</sub>cosθ'} (m/s)</th>
+    <th>연직 방향 속도<br>${H?'−gt':'v<sub>0</sub>sinθ − gt'} (m/s)</th>
+    <th>수평 방향 변위<br>${H?'v<sub>0</sub>t':'v<sub>0</sub>cosθ·t'} (m)</th>
+    <th>연직 방향 변위<br>${H?'−½gt²':'v<sub>0</sub>sinθ·t − ½gt²'} (m)</th>
+    <th>운동 에너지 (J)</th><th>중력 위치 에너지 (J)</th><th>역학적 에너지 (J)</th>`;
+  $('detailTitle').textContent = '정확한 수치 — ' + (H?'물체를 수평 방향으로 던졌을 때':'물체를 비스듬히 위로 던졌을 때');
+}
+function renderLive(){
+  $('tNow').textContent = fx(S.t);
+  if(S.mode==='horizontal'){
+    $('f0x').innerHTML = `수평 방향 처음 속도 = v<sub>0</sub> = <b>${fx(v0x())} m/s</b>`;
+    $('f0y').innerHTML = `연직 방향 처음 속도 = <b>0 m/s</b>`;
+  }else{
+    $('f0x').innerHTML = `수평 방향 처음 속도 = v<sub>0</sub>cosθ = ${fx(S.v0,1)}×cos${S.theta}° = <b>${fx(v0x())} m/s</b>`;
+    $('f0y').innerHTML = `연직 방향 처음 속도 = v<sub>0</sub>sinθ = ${fx(S.v0,1)}×sin${S.theta}° = <b>${fx(v0y())} m/s</b>`;
+  }
+}
+function renderBasic(){
+  $('basicBody').innerHTML = S.rows.map(r=>
+    `<tr class="${r.last?'landed':''}"><td>${fx(r.t)}${r.last?' (바닥 도달)':''}</td><td>${fx(v0x())}</td><td>${fx(v0y())}</td></tr>`).join('')
+    || `<tr><td colspan="3" style="color:#8a93a3">아직 기록이 없습니다.</td></tr>`;
+  const w=$('basicWrap'); w.scrollTop=w.scrollHeight;
+  highlightRows();
+}
+function renderDetail(){
+  if(!$('detail').classList.contains('show')) return;
+  // 요약 카드 (비스듬히 던졌을 때만)
+  if(S.mode==='oblique'){
+    const vy0=v0y(), s=Math.sin(rad(S.theta));
+    const tH=vy0/g, Hm=S.v0**2*s*s/(2*g), T=2*vy0/g, R=S.v0**2*Math.sin(rad(2*S.theta))/g;
+    $('cards').style.display='grid';
+    $('cards').innerHTML = [
+      ['최고점에 도달하는 시간','v<sub>0</sub>sinθ / g',fx(tH)+' s'],
+      ['최고점의 높이','v<sub>0</sub>²sin²θ / 2g',fx(Hm)+' m'],
+      ['체공 시간','2v<sub>0</sub>sinθ / g',fx(T)+' s'],
+      ['수평 도달 거리','v<sub>0</sub>²sin2θ / g',fx(R)+' m']
+    ].map(c=>`<div class="box card"><div class="t">${c[0]}</div><div class="f">${c[1]}</div><div class="v">${c[2]}</div></div>`).join('');
+  }else{ $('cards').style.display='none'; $('cards').innerHTML=''; }
+
+  $('detailBody').innerHTML = S.rows.map(r=>`<tr class="${r.last?'landed':''}">
+    <td>${fx(r.t)}${r.last?' (바닥 도달)':''}</td><td>${fx(r.vx)}</td><td>${fx(r.vy)}</td>
+    <td>${fx(r.x)}</td><td>${fx(r.y)}</td><td>${fx(r.KE)}</td><td>${fx(r.PE)}</td><td>${fx(r.ME)}</td></tr>`).join('')
+    || `<tr><td colspan="8" style="color:#8a93a3">공을 던지면 경과 시간별 값이 기록됩니다.</td></tr>`;
+  const w=$('detailTableWrap'); w.scrollTop=w.scrollHeight;
+  highlightRows();
+  drawEnergy();
+}
+
+/* ---------- 캔버스 ---------- */
+const cv=$('sim'), ctx=cv.getContext('2d');
+const ev=$('energy'), ectx=ev.getContext('2d');
+let view={};
+function fit(c,cx){
+  const r=c.getBoundingClientRect(), d=window.devicePixelRatio||1;
+  c.width=r.width*d; c.height=r.height*d; cx.setTransform(d,0,0,d,0,0);
+  return {w:r.width,h:r.height};
+}
+function computeView(){
+  const T=landTime(); let xMax, yMax;
+  if(S.mode==='horizontal'){ xMax=v0x()*T; yMax=S.h; }
+  else { xMax=v0x()*T; yMax=v0y()**2/(2*g); }
+  view.xMax=Math.max(xMax,5); view.yMax=Math.max(yMax,5);
+}
+function niceStep(range){
+  const raw=range/8, p=10**Math.floor(Math.log10(raw)), n=raw/p;
+  return (n<1.5?1:n<3.5?2:n<7.5?5:10)*p;
+}
+function drawSim(){
+  const {w,h}=fit(cv,ctx);
+  const padL=55,padR=40,padT=30,padB=40;
+  const leftExtra = S.mode==='horizontal' ? 0.12*view.xMax : 0;
+  const sc=Math.min((w-padL-padR)/(view.xMax*1.08+leftExtra),(h-padT-padB)/(view.yMax*1.12));
+  const ox=padL+leftExtra*sc, oy=h-padB;
+  const X=x=>ox+x*sc, Y=y=>oy-y*sc;
+
+  ctx.fillStyle='#fbfcfe'; ctx.fillRect(0,0,w,h);
+  // 격자
+  const st=niceStep(Math.max(view.xMax,view.yMax));
+  ctx.font='11px sans-serif'; ctx.fillStyle='#7d8696'; ctx.strokeStyle='#e6e9f0'; ctx.lineWidth=1;
+  for(let x=0;X(x)<=w-5;x+=st){ ctx.beginPath(); ctx.moveTo(X(x),padT-10); ctx.lineTo(X(x),oy); ctx.stroke();
+    ctx.textAlign='center'; ctx.fillText(+x.toFixed(2)+'', X(x), oy+15); }
+  for(let y=0;Y(y)>=5;y+=st){ ctx.beginPath(); ctx.moveTo(ox,Y(y)); ctx.lineTo(w-10,Y(y)); ctx.stroke();
+    ctx.textAlign='right'; ctx.fillText(+y.toFixed(2)+'', padL-6, Y(y)+4); }
+  ctx.textAlign='left'; ctx.fillText('x (m)', w-45, oy+30); ctx.fillText('높이 (m)', 6, 16);
+  // 바닥
+  ctx.fillStyle='#cfd6c3'; ctx.fillRect(0,oy,w,h-oy);
+  ctx.strokeStyle='#6f7a5c'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(0,oy); ctx.lineTo(w,oy); ctx.stroke();
+  // 수평 던지기: 던지는 받침대
+  if(S.mode==='horizontal'){
+    ctx.fillStyle='#b9a184'; ctx.fillRect(X(0)-leftExtra*sc, Y(S.h), leftExtra*sc, S.h*sc);
+    ctx.strokeStyle='#8a7258'; ctx.strokeRect(X(0)-leftExtra*sc, Y(S.h), leftExtra*sc, S.h*sc);
+  }else{
+    // 각도 표시
+    ctx.strokeStyle='#9aa3b2'; ctx.setLineDash([4,4]); ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(X(0),Y(0)); ctx.lineTo(X(0)+60*Math.cos(rad(S.theta)),Y(0)-60*Math.sin(rad(S.theta))); ctx.stroke();
+    ctx.setLineDash([]); ctx.beginPath(); ctx.arc(X(0),Y(0),28,-rad(S.theta),0); ctx.stroke();
+    ctx.fillStyle='#5b6577'; ctx.font='12px sans-serif'; ctx.fillText('θ='+S.theta+'°', X(0)+32, Y(0)-6);
+  }
+  // 궤적 (점선)
+  const r=6+Math.cbrt(S.m)*3.5;   // 공 반지름(px) — 공 중심은 바닥 기준 높이보다 r만큼 위
+  if(S.landed && S.t<landTime()-1e-9){
+    ctx.strokeStyle='rgba(47,111,222,.22)'; ctx.lineWidth=2; ctx.setLineDash([6,6]); ctx.beginPath();
+    const T=landTime(), N=200; for(let i=0;i<=N;i++){ const s=at(T*i/N); i?ctx.lineTo(X(s.x),Y(s.height)-r):ctx.moveTo(X(s.x),Y(s.height)-r); }
+    ctx.stroke(); ctx.setLineDash([]);
+  }
+  if(S.t>0){
+    ctx.strokeStyle='#2f6fde'; ctx.lineWidth=2; ctx.setLineDash([6,6]); ctx.beginPath();
+    const N=200; for(let i=0;i<=N;i++){ const s=at(S.t*i/N); i?ctx.lineTo(X(s.x),Y(s.height)-r):ctx.moveTo(X(s.x),Y(s.height)-r); }
+    ctx.stroke(); ctx.setLineDash([]);
+  }
+  // 공
+  const p=at(S.t);
+  const bx=X(p.x), by=Y(p.height)-r;
+  ctx.fillStyle='#e0503a'; ctx.beginPath(); ctx.arc(bx,by,r,0,Math.PI*2); ctx.fill();
+  ctx.strokeStyle='#a8301f'; ctx.lineWidth=1.5; ctx.stroke();
+  // 속도 성분 화살표
+  const k=2.2;
+  arrow(bx,by,bx+p.vx*k,by,'#1f9d6a'); arrow(bx,by,bx,by-p.vy*k,'#7a4fd6');
+  ctx.font='12px sans-serif';
+  ctx.fillStyle='#1f9d6a'; ctx.fillText('vx='+fx(p.vx), Math.min(bx+p.vx*k+4,w-70), by-4);
+  ctx.fillStyle='#7a4fd6'; ctx.fillText('vy='+fx(p.vy), bx+6, Math.max(by-p.vy*k+(p.vy<0?14:-4),14));
+  // 범례
+  ctx.fillStyle='rgba(255,255,255,.9)'; ctx.fillRect(w-200,8,190,48);
+  ctx.font='12px sans-serif'; ctx.fillStyle='#1f2633';
+  ctx.fillText(`위치 (x, 높이) = (${fx(p.x)}, ${fx(p.height)}) m`, w-192, 26);
+  ctx.fillText(`속력 v = ${fx(Math.hypot(p.vx,p.vy))} m/s`, w-192, 44);
+}
+function arrow(x1,y1,x2,y2,c){
+  if(Math.hypot(x2-x1,y2-y1)<3) return;
+  ctx.strokeStyle=c; ctx.fillStyle=c; ctx.lineWidth=2;
+  ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
+  const a=Math.atan2(y2-y1,x2-x1);
+  ctx.beginPath(); ctx.moveTo(x2,y2);
+  ctx.lineTo(x2-8*Math.cos(a-.4),y2-8*Math.sin(a-.4)); ctx.lineTo(x2-8*Math.cos(a+.4),y2-8*Math.sin(a+.4)); ctx.fill();
+}
+function drawEnergy(){
+  if(!$('detail').classList.contains('show')) return;
+  const {w,h}=fit(ev,ectx), c=ectx;
+  const pl=70,pr=170,pt=20,pb=40;
+  const T=landTime()||1, E0=at(0).ME||1;
+  const X=t=>pl+t/T*(w-pl-pr), Y=e=>h-pb-e/(E0*1.1)*(h-pt-pb);
+  c.fillStyle='#fff'; c.fillRect(0,0,w,h);
+  c.strokeStyle='#e6e9f0'; c.fillStyle='#7d8696'; c.font='11px sans-serif'; c.lineWidth=1;
+  for(let i=0;i<=5;i++){ const e=E0*1.1*i/5; c.beginPath(); c.moveTo(pl,Y(e)); c.lineTo(w-pr,Y(e)); c.stroke();
+    c.textAlign='right'; c.fillText(fx(e,1),pl-6,Y(e)+4); }
+  for(let i=0;i<=5;i++){ const t=T*i/5; c.textAlign='center'; c.fillText(fx(t),X(t),h-pb+15); }
+  c.textAlign='center'; c.fillText('시간 t (s)',(pl+w-pr)/2,h-6);
+  c.save(); c.translate(14,(pt+h-pb)/2); c.rotate(-Math.PI/2); c.fillText('에너지 (J)',0,0); c.restore();
+  c.strokeStyle='#1f2633'; c.beginPath(); c.moveTo(pl,pt); c.lineTo(pl,h-pb); c.lineTo(w-pr,h-pb); c.stroke();
+  const lines=[['KE','운동 에너지','#2f6fde'],['PE','중력 위치 에너지','#e08a1e'],['ME','역학적 에너지','#e0503a']];
+  const tEnd = S.landed ? T : S.t;
+  if(tEnd>0) lines.forEach(([k,,col])=>{
+    c.strokeStyle=col; c.lineWidth=2.5; c.beginPath();
+    const N=200; for(let i=0;i<=N;i++){ const s=at(tEnd*i/N); i?c.lineTo(X(s.t),Y(s[k])):c.moveTo(X(s.t),Y(s[k])); }
+    c.stroke();
+  });
+  if(S.landed){
+    const p=at(S.t), xx=X(S.t);
+    c.strokeStyle='#1f2633'; c.lineWidth=1; c.setLineDash([4,4]);
+    c.beginPath(); c.moveTo(xx,pt); c.lineTo(xx,h-pb); c.stroke(); c.setLineDash([]);
+    lines.forEach(([k,,col])=>{ c.fillStyle=col; c.beginPath(); c.arc(xx,Y(p[k]),4.5,0,Math.PI*2); c.fill(); });
+    c.fillStyle='#1f2633'; c.font='12px sans-serif'; c.textAlign='left';
+    [['t',fx(S.t)+' s'],['운동',fx(p.KE)+' J'],['위치',fx(p.PE)+' J'],['역학적',fx(p.ME)+' J']]
+      .forEach(([a,b],i)=>c.fillText(`${a}: ${b}`, w-pr+15, pt+90+i*18));
+  }
+  lines.forEach(([,name,col],i)=>{ c.fillStyle=col; c.fillRect(w-pr+15,pt+10+i*22,14,4);
+    c.fillStyle='#1f2633'; c.textAlign='left'; c.font='12px sans-serif'; c.fillText(name,w-pr+35,pt+15+i*22); });
+  if(S.t===0){ c.fillStyle='#8a93a3'; c.textAlign='center'; c.font='14px sans-serif';
+    c.fillText('공을 던지면 그래프가 그려집니다.',(pl+w-pr)/2,(pt+h-pb)/2); }
+}
+
+/* ---------- 타임라인 ---------- */
+function updateTlLabel(){
+  const T=landTime();
+  $('tlTime').textContent = (S.t<T-1e-9 ? '일시정지 · ' : '') + `t = ${fx(S.t)} / ${fx(T)} s`;
+}
+$('tl').addEventListener('input',e=>{
+  if(!S.landed) return;
+  S.t=Math.min(Number(e.target.value),landTime());
+  updateTlLabel(); renderLive(); highlightRows(); drawEnergy();
+});
+function highlightRows(){
+  ['basicBody','detailBody'].forEach(id=>{
+    const body=$(id); if(!body) return;
+    body.querySelectorAll('tr.cur').forEach(r=>r.classList.remove('cur'));
+    if(!S.landed) return;
+    let idx=-1; S.rows.forEach((r,i)=>{ if(r.t<=S.t+1e-6) idx=i; });
+    const row=body.children[idx]; if(!row) return;
+    row.classList.add('cur');
+    const wrap=body.closest('.tableWrap, #detailTableWrap');
+    if(wrap) wrap.scrollTop=row.offsetTop-wrap.clientHeight/2;
+  });
+}
+
+/* ---------- 애니메이션 ---------- */
+function loop(now){
+  if(S.running){
+    const T=landTime(), dt=sampleDt();
+    S.t=Math.min((now-S.startTime)/1000,T);
+    let changed=false;
+    while(S.sampleIdx*dt <= S.t+1e-9 && S.sampleIdx*dt < T-1e-9){
+      S.rows.push(at(+(S.sampleIdx*dt).toFixed(6))); S.sampleIdx++; changed=true;
+    }
+    if(S.t>=T){
+      S.running=false; S.landed=true; S.t=T;
+      S.rows.push({...at(T),last:true}); changed=true;
+      $('throwBtn').disabled=false; setLock(false);
+      $('statusTxt').textContent=`공이 ${fx(T)}초 후 바닥에 닿아 멈췄습니다. (기록 간격 ${dt}s) 타임라인으로 원하는 시간을 볼 수 있어요.`;
+      const tl=$('tl'); tl.disabled=false; tl.max=T; tl.step=Math.min(0.01,T/100); tl.value=T; updateTlLabel();
+    }
+    renderLive();
+    if(changed){ renderBasic(); renderDetail(); } else drawEnergy();
+  }
+  drawSim();
+  requestAnimationFrame(loop);
+}
+window.addEventListener('resize',()=>{ drawEnergy(); });
+applyDefaults();
+reset();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
